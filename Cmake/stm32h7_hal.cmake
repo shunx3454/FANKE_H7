@@ -1,0 +1,51 @@
+
+set(STM32H7_HAL_SRC
+	Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal.c
+	Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_cortex.c
+	Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_flash_ex.c
+	Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_flash.c
+	Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_gpio.c
+	Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_exti.c
+	Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_pwr_ex.c
+	Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_pwr.c
+	Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_rcc_ex.c
+	Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_rcc.c
+	Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_rtc_ex.c
+	Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_rtc.c
+	Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_uart_ex.c
+	Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_uart.c
+	Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_usart_ex.c
+	Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_usart.c
+	Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_sdram.c
+	Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_i2c.c
+	Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_i2c_ex.c
+	Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_dcmi.c
+	Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_sdio.c
+	Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_sd.c
+	Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_sd_ex.c
+	Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_dma.c
+	Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_dma_ex.c
+	Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_ltdc.c
+	Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_ltdc_ex.c
+	Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_eth.c
+	Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_eth_ex.c
+	Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_tim.c
+	Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_hal_tim_ex.c
+	Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_ll_exti.c
+	Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_ll_gpio.c
+	Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_ll_pwr.c
+	Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_ll_rcc.c
+	Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_ll_rtc.c
+	Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_ll_usart.c
+	Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_ll_utils.c
+	Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_ll_fmc.c
+	Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_ll_sdmmc.c
+	Drivers/STM32H7xx_HAL_Driver/Src/stm32h7xx_ll_dma.c
+)
+
+set(STM32H7_HAL_INC 
+    Drivers/CMSIS/Include
+    Drivers/CMSIS/Device/ST/STM32H7xx/Include
+    Drivers/STM32H7xx_HAL_Driver/Inc
+    Drivers/STM32H7xx_HAL_Driver/Inc/Legacy
+)

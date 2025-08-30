@@ -1,0 +1,23 @@
+#ifndef __BSP_ETHERNETIF_H_
+#define __BSP_ETHERNETIF_H_
+#include "main.h"
+
+
+
+
+extern ETH_HandleTypeDef heth;
+extern ETH_TxPacketConfigTypeDef TxConfig;
+
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+int Eth_Config(void);
+void eth_input(void*p);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif // __BSP_ETHERNETIF_H_

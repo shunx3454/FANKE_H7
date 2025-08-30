@@ -1,0 +1,279 @@
+#include "ethernetif.h"
+#include "board_config.h"
+#include "eth_phy.h"
+#include "mmem.h"
+#include <string.h>
+
+#define RXBUFF_LEN (1536)
+
+struct data_buf
+{
+    struct data_buf* next;
+    uint16_t         len;
+    // 地址和大小都32字节对齐，防止Cache误操作
+    uint8_t data[(RXBUFF_LEN + 31) & (~31)] __ALIGNED(32);
+};
+
+eth_chip_object_t         lan8720;
+ETH_HandleTypeDef         heth;
+ETH_TxPacketConfigTypeDef TxConfig;
+ETH_MACConfigTypeDef      MacConfig;
+
+uint8_t            MacAddr[6] = {0, 0x80, 0xE1, 0, 0, 0};
+ETH_DMADescTypeDef DMARxDscrTab[ETH_RX_DESC_CNT]
+    __attribute__((section(".RxDescripSection"))); /* Ethernet Rx DMA Descriptors */
+ETH_DMADescTypeDef DMATxDscrTab[ETH_TX_DESC_CNT]
+    __attribute__((section(".TxDescripSection"))); /* Ethernet Tx DMA Descriptors */
+
+int32_t ETH_PHY_IO_Init(void);
+int32_t ETH_PHY_IO_DeInit(void);
+int32_t ETH_PHY_IO_ReadReg(uint32_t DevAddr, uint32_t RegAddr, uint32_t* pRegVal);
+int32_t ETH_PHY_IO_WriteReg(uint32_t DevAddr, uint32_t RegAddr, uint32_t RegVal);
+int32_t ETH_PHY_IO_GetTick(void);
+
+eth_chip_ioc_tx_t ETH_CHIP_IOCtx = {ETH_PHY_IO_Init, ETH_PHY_IO_DeInit, ETH_PHY_IO_WriteReg, ETH_PHY_IO_ReadReg,
+                                    ETH_PHY_IO_GetTick};
+
+int Eth_Config(void)
+{
+    GPIO_InitTypeDef GPIO_InitStruct = {0};
+    /**ETH GPIO Configuration
+    PG12     ------> ETH_TXD1
+    PG13     ------> ETH_TXD0
+    PC1     ------> ETH_MDC
+    PA2     ------> ETH_MDIO
+    PA1     ------> ETH_REF_CLK
+    PB11     ------> ETH_TX_EN
+    PA7     ------> ETH_CRS_DV
+    PC4     ------> ETH_RXD0
+    PC5     ------> ETH_RXD1
+    */
+    GPIO_InitStruct.Pin       = GPIO_PIN_12 | GPIO_PIN_13;
+    GPIO_InitStruct.Mode      = GPIO_MODE_AF_PP;
+    GPIO_InitStruct.Pull      = GPIO_NOPULL;
+    GPIO_InitStruct.Speed     = GPIO_SPEED_FREQ_VERY_HIGH;
+    GPIO_InitStruct.Alternate = GPIO_AF11_ETH;
+    HAL_GPIO_Init(GPIOG, &GPIO_InitStruct);
+
+    GPIO_InitStruct.Pin       = GPIO_PIN_1 | GPIO_PIN_4 | GPIO_PIN_5;
+    GPIO_InitStruct.Mode      = GPIO_MODE_AF_PP;
+    GPIO_InitStruct.Pull      = GPIO_NOPULL;
+    GPIO_InitStruct.Speed     = GPIO_SPEED_FREQ_VERY_HIGH;
+    GPIO_InitStruct.Alternate = GPIO_AF11_ETH;
+    HAL_GPIO_Init(GPIOC, &GPIO_InitStruct);
+
+    GPIO_InitStruct.Pin       = GPIO_PIN_2 | GPIO_PIN_1 | GPIO_PIN_7;
+    GPIO_InitStruct.Mode      = GPIO_MODE_AF_PP;
+    GPIO_InitStruct.Pull      = GPIO_NOPULL;
+    GPIO_InitStruct.Speed     = GPIO_SPEED_FREQ_VERY_HIGH;
+    GPIO_InitStruct.Alternate = GPIO_AF11_ETH;
+    HAL_GPIO_Init(GPIOA, &GPIO_InitStruct);
+
+    GPIO_InitStruct.Pin       = GPIO_PIN_11;
+    GPIO_InitStruct.Mode      = GPIO_MODE_AF_PP;
+    GPIO_InitStruct.Pull      = GPIO_NOPULL;
+    GPIO_InitStruct.Speed     = GPIO_SPEED_FREQ_VERY_HIGH;
+    GPIO_InitStruct.Alternate = GPIO_AF11_ETH;
+    HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
+
+    heth.Instance            = ETH;
+    heth.Init.MACAddr        = &MacAddr[0];
+    heth.Init.MediaInterface = HAL_ETH_RMII_MODE;
+    heth.Init.TxDesc         = DMATxDscrTab;
+    heth.Init.RxDesc         = DMARxDscrTab;
+    heth.Init.RxBuffLen      = RXBUFF_LEN;
+
+    if (HAL_ETH_Init(&heth) != HAL_OK)
+    {
+        printf("HAL ETH Init failed.\r\n");
+        return -1;
+    }
+
+    // Initialize PHY
+    eth_chip_regster_bus_io(&lan8720, &ETH_CHIP_IOCtx);
+    int eth_phy_init_status = eth_chip_init(&lan8720);
+    if (eth_phy_init_status != ETH_CHIP_STATUS_OK)
+    {
+        printf("ETH PHY Init failed. #error:%d\r\n", eth_phy_init_status);
+        return -1;
+    }
+    eth_chip_start_auto_nego(&lan8720);
+    HAL_Delay(2000);
+    int duplex = 0, speed = 0;
+    int eth_phy_link_status = eth_chip_get_link_state(&lan8720);
+    if (eth_phy_link_status != ETH_CHIP_STATUS_READ_ERROR)
+    {
+        printf("PHY status: %d\r\n", eth_phy_link_status);
+        switch (eth_phy_link_status)
+        {
+            case ETH_CHIP_STATUS_100MBITS_FULLDUPLEX:
+                duplex = ETH_FULLDUPLEX_MODE;
+                speed  = ETH_SPEED_100M;
+                break;
+            case ETH_CHIP_STATUS_100MBITS_HALFDUPLEX:
+                duplex = ETH_HALFDUPLEX_MODE;
+                speed  = ETH_SPEED_100M;
+                break;
+            case ETH_CHIP_STATUS_10MBITS_FULLDUPLEX:
+                duplex = ETH_FULLDUPLEX_MODE;
+                speed  = ETH_SPEED_10M;
+                break;
+            case ETH_CHIP_STATUS_10MBITS_HALFDUPLEX:
+                duplex = ETH_HALFDUPLEX_MODE;
+                speed  = ETH_SPEED_10M;
+                break;
+            default:
+                duplex = ETH_FULLDUPLEX_MODE;
+                speed  = ETH_SPEED_100M;
+                break;
+        }
+
+        // Config Mac
+        HAL_ETH_GetMACConfig(&heth, &MacConfig);
+        MacConfig.DuplexMode = duplex;
+        MacConfig.Speed      = speed;
+        HAL_ETH_SetMACConfig(&heth, &MacConfig);
+        HAL_ETH_Start(&heth);
+
+        memset(&TxConfig, 0, sizeof(ETH_TxPacketConfig));
+        TxConfig.Attributes   = ETH_TX_PACKETS_FEATURES_CSUM | ETH_TX_PACKETS_FEATURES_CRCPAD;
+        TxConfig.ChecksumCtrl = ETH_CHECKSUM_IPHDR_PAYLOAD_INSERT_PHDR_CALC;
+        TxConfig.CRCPadCtrl   = ETH_CRC_PAD_INSERT;
+
+        return 0;
+    }
+    else
+    {
+        printf("ETH PHY Link status error\r\n");
+        return -1;
+    }
+}
+
+void HAL_ETH_RxAllocateCallback(uint8_t** buff)
+{
+    uint8_t* mem = (uint8_t*) mmalloc(sizeof(struct data_buf), 0);
+    if (mem != NULL)
+    {
+        *buff = mem + offsetof(struct data_buf, data);
+        printf("mem alloc: 0x%lx RX Allocate 0x%lx\r\n", (uint32_t) mem, (uint32_t) *buff);
+    }
+}
+
+void HAL_ETH_RxLinkCallback(void** pStart, void** pEnd, uint8_t* buff, uint16_t Length)
+{
+    struct data_buf* pbufnew = NULL;
+    struct data_buf* pbufend = NULL;
+
+    pbufnew       = (struct data_buf*) (buff - offsetof(struct data_buf, data));
+    pbufnew->next = NULL;
+    pbufnew->len  = Length;
+
+    if (*pStart == NULL)
+    {
+        *pStart = (void*) pbufnew;
+    }
+    else
+    {
+        pbufend       = (struct data_buf*) *pEnd;
+        pbufend->next = pbufnew;
+    }
+    *pEnd = (void*) pbufnew;
+
+    SCB_InvalidateDCache_by_Addr(buff, Length);
+    printf("RX Link\r\n");
+}
+
+void eth_input(void* p)
+{
+    if (p == NULL)
+        return;
+    struct data_buf* pbuf    = (struct data_buf*) p;
+    struct data_buf* pbufpre = NULL;
+    printf("recv package:\r\n");
+    while (pbuf != NULL)
+    {
+        printf("data len:%d\r\n", pbuf->len);
+        for (uint16_t i = 0; i < pbuf->len; i++)
+        {
+            printf("%02X", pbuf->data[i]);
+        }
+        printf("\r\n");
+        pbufpre = pbuf;
+        pbuf    = pbuf->next;
+        mfree(pbufpre);
+        printf("mem free: 0x%lx\r\n", (uint32_t) pbufpre);
+    }
+}
+
+/*******************************************************************************
+                       PHI IO Functions
+*******************************************************************************/
+/**
+ * @brief  Initializes the MDIO interface GPIO and clocks.
+ * @param  None
+ * @retval 0 if OK, -1 if ERROR
+ */
+int32_t ETH_PHY_IO_Init(void)
+{
+    /* We assume that MDIO GPIO configuration is already done
+       in the ETH_MspInit() else it should be done here
+    */
+
+    /* Configure the MDIO Clock */
+    HAL_ETH_SetMDIOClockRange(&heth);
+
+    return 0;
+}
+
+/**
+ * @brief  De-Initializes the MDIO interface .
+ * @param  None
+ * @retval 0 if OK, -1 if ERROR
+ */
+int32_t ETH_PHY_IO_DeInit(void)
+{
+    return 0;
+}
+
+/**
+ * @brief  Read a PHY register through the MDIO interface.
+ * @param  DevAddr: PHY port address
+ * @param  RegAddr: PHY register address
+ * @param  pRegVal: pointer to hold the register value
+ * @retval 0 if OK -1 if Error
+ */
+int32_t ETH_PHY_IO_ReadReg(uint32_t DevAddr, uint32_t RegAddr, uint32_t* pRegVal)
+{
+    if (HAL_ETH_ReadPHYRegister(&heth, DevAddr, RegAddr, pRegVal) != HAL_OK)
+    {
+        return -1;
+    }
+
+    return 0;
+}
+
+/**
+ * @brief  Write a value to a PHY register through the MDIO interface.
+ * @param  DevAddr: PHY port address
+ * @param  RegAddr: PHY register address
+ * @param  RegVal: Value to be written
+ * @retval 0 if OK -1 if Error
+ */
+int32_t ETH_PHY_IO_WriteReg(uint32_t DevAddr, uint32_t RegAddr, uint32_t RegVal)
+{
+    if (HAL_ETH_WritePHYRegister(&heth, DevAddr, RegAddr, RegVal) != HAL_OK)
+    {
+        return -1;
+    }
+
+    return 0;
+}
+
+/**
+ * @brief  Get the time in millisecons used for internal PHY driver process.
+ * @retval Time value
+ */
+int32_t ETH_PHY_IO_GetTick(void)
+{
+    return HAL_GetTick();
+}
